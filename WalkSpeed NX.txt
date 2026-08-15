@@ -1,0 +1,303 @@
+-- ═══════════════════════════════════════════════════════════
+-- 🏃 SPEED PANEL v3.4 · Glass Dark Premium
+-- Heartbeat se desconecta cuando CFrame Speed = 0. Sin lag.
+-- ═══════════════════════════════════════════════════════════
+
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ── Estado ───────────────────────────────────────────────────
+local wsValue = 16
+local cfValue = 0
+local cfConn = nil  -- conexión del Heartbeat (solo activa cuando cfValue > 0)
+
+-- ════════════ PALETA (glass oscuro premium) ════════════
+local C = {
+    BG       = Color3.fromRGB(14, 15, 20),
+    SURFACE  = Color3.fromRGB(22, 24, 32),
+    ROW      = Color3.fromRGB(28, 31, 42),
+    ROW_HOV  = Color3.fromRGB(36, 40, 54),
+    ACCENT   = Color3.fromRGB(0, 150, 255),
+    GREEN    = Color3.fromRGB(0, 200, 120),
+    TEXT_HI  = Color3.fromRGB(232, 236, 250),
+    TEXT_LO = Color3.fromRGB(230, 235, 245),
+    WHITE    = Color3.fromRGB(255, 255, 255),
+}
+
+local DUR_FAST = 0.12
+local DUR_MED  = 0.20
+
+local function tw(o, props, dur, dir)
+    local t = TweenService:Create(o,
+        TweenInfo.new(dur or DUR_MED, Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+    t:Play(); return t
+end
+
+local function corner(p, r)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 8); c.Parent = p; return c
+end
+local function stroke(p, transp, thick, col)
+    local s = Instance.new("UIStroke")
+    s.Color = col or C.WHITE; s.Transparency = transp or 0.85; s.Thickness = thick or 1; s.Parent = p
+    return s
+end
+local function glassGrad(p, topA, botA)
+    local g = Instance.new("UIGradient", p)
+    g.Rotation = 90
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255,255,255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(150,160,200)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(10,12,20)),
+    })
+    g.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, topA or 0.80),
+        NumberSequenceKeypoint.new(1, botA or 0.97),
+    })
+    return g
+end
+
+-- ════════════ UI — GLASS OSCURO PREMIUM ════════════
+local gui = Instance.new("ScreenGui")
+gui.Name           = "SpeedPanel"
+gui.ResetOnSpawn   = false
+gui.IgnoreGuiInset = true
+gui.Parent         = PlayerGui
+
+-- Panel
+local panel = Instance.new("Frame")
+panel.Size                   = UDim2.new(0, 268, 0, 190)
+panel.Position               = UDim2.new(0, 60, 0, 120)
+panel.BackgroundColor3       = C.BG
+panel.BackgroundTransparency = 0.10
+panel.BorderSizePixel        = 0
+panel.Parent                 = gui
+corner(panel, 16)
+stroke(panel, 0.78, 1)
+glassGrad(panel, 0.82, 0.97)
+
+-- Specular highlight
+local spec = Instance.new("Frame", panel)
+spec.Size                   = UDim2.new(1, -16, 0, 1)
+spec.Position               = UDim2.new(0, 8, 0, 1)
+spec.BackgroundColor3       = C.WHITE
+spec.BackgroundTransparency = 0.5
+spec.BorderSizePixel        = 0
+corner(spec, 1)
+
+-- Header
+local header = Instance.new("Frame", panel)
+header.Size                   = UDim2.new(1, 0, 0, 42)
+header.BackgroundTransparency = 1
+header.Active                 = true
+
+local hTitle = Instance.new("TextLabel", header)
+hTitle.Size                   = UDim2.new(1, -50, 1, 0)
+hTitle.Position               = UDim2.new(0, 16, 0, 0)
+hTitle.BackgroundTransparency = 1
+hTitle.Text                   = "Speed Panel"
+hTitle.TextColor3             = C.TEXT_HI
+hTitle.Font                   = Enum.Font.GothamBold
+hTitle.TextSize               = 15
+hTitle.TextXAlignment         = Enum.TextXAlignment.Left
+
+local hNX = Instance.new("TextLabel", header)
+hNX.Size                   = UDim2.new(0, 30, 1, 0)
+hNX.Position               = UDim2.new(1, -42, 0, 0)
+hNX.BackgroundTransparency = 1
+hNX.Text                   = "NX"
+hNX.TextColor3             = C.ACCENT
+hNX.Font                   = Enum.Font.GothamBold
+hNX.TextSize               = 13
+
+local hLine = Instance.new("Frame", panel)
+hLine.Size                   = UDim2.new(1, -32, 0, 1)
+hLine.Position               = UDim2.new(0, 16, 0, 42)
+hLine.BackgroundColor3       = C.WHITE
+hLine.BackgroundTransparency = 0.88
+hLine.BorderSizePixel        = 0
+
+-- Drag desde el header
+do
+    local dragging, dragStart, startPos = false, nil, nil
+    header.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = i.Position; startPos = panel.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - dragStart
+            panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                        startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+-- ════════════ SLIDER GENÉRICO ════════════
+local function createSlider(parent, yPos, label, min, max, default, onChanged)
+    local container = Instance.new("Frame")
+    container.Size                   = UDim2.new(1, -32, 0, 55)
+    container.Position               = UDim2.new(0, 16, 0, yPos)
+    container.BackgroundColor3       = C.ROW
+    container.BackgroundTransparency = 0.6
+    container.BorderSizePixel        = 0
+    container.Parent                 = parent
+    corner(container, 9)
+    stroke(container, 0.90)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size                   = UDim2.new(0.6, 0, 0, 22)
+    lbl.Position               = UDim2.new(0, 10, 0, 4)
+    lbl.BackgroundTransparency = 1
+    lbl.Text                   = label
+    lbl.TextColor3             = C.TEXT_LO
+    lbl.TextXAlignment         = Enum.TextXAlignment.Left
+    lbl.Font                   = Enum.Font.GothamMedium
+    lbl.TextSize               = 12
+    lbl.Parent                 = container
+
+    local valLbl = Instance.new("TextLabel")
+    valLbl.Size                   = UDim2.new(0.4, -10, 0, 22)
+    valLbl.Position               = UDim2.new(0.6, 0, 0, 4)
+    valLbl.BackgroundTransparency = 1
+    valLbl.Text                   = tostring(math.floor(default))
+    valLbl.TextColor3             = C.GREEN
+    valLbl.TextXAlignment         = Enum.TextXAlignment.Right
+    valLbl.Font                   = Enum.Font.GothamBold
+    valLbl.TextSize               = 15
+    valLbl.Parent                 = container
+
+    local track = Instance.new("Frame")
+    track.Size             = UDim2.new(1, -20, 0, 6)
+    track.Position         = UDim2.new(0, 10, 0, 35)
+    track.BackgroundColor3 = C.SURFACE
+    track.BorderSizePixel  = 0
+    track.Parent           = container
+    corner(track, 3)
+
+    local fill = Instance.new("Frame")
+    fill.Size             = UDim2.new(0, 0, 1, 0)
+    fill.BackgroundColor3 = C.GREEN
+    fill.BorderSizePixel  = 0
+    fill.Parent           = track
+    corner(fill, 3)
+
+    local thumb = Instance.new("Frame")
+    thumb.Size             = UDim2.new(0, 14, 0, 14)
+    thumb.Position         = UDim2.new(0, -7, 0.5, -7)
+    thumb.BackgroundColor3 = C.WHITE
+    thumb.BorderSizePixel  = 0
+    thumb.ZIndex           = 2
+    thumb.Parent           = track
+    corner(thumb, 7)
+
+    local hitArea = Instance.new("TextButton")
+    hitArea.Size                   = UDim2.new(1, 0, 0, 22)
+    hitArea.Position               = UDim2.new(0, 0, 0.5, -11)
+    hitArea.BackgroundTransparency = 1
+    hitArea.Text                   = ""
+    hitArea.Parent                 = track
+
+    local currentVal = default
+    local isDragging = false
+
+    local function update(val)
+        currentVal = math.clamp(math.floor(val + 0.5), min, max)
+        local pct = (currentVal - min) / (max - min)
+        fill.Size      = UDim2.new(pct, 0, 1, 0)
+        thumb.Position = UDim2.new(pct, -7, 0.5, -7)
+        valLbl.Text    = tostring(currentVal)
+        onChanged(currentVal)
+    end
+
+    local function getVal(x)
+        local absX = track.AbsolutePosition.X
+        local absW = track.AbsoluteSize.X
+        local pct  = math.clamp((x - absX) / absW, 0, 1)
+        return min + pct * (max - min)
+    end
+
+    hitArea.MouseButton1Down:Connect(function()
+        isDragging = true
+        update(getVal(UserInputService:GetMouseLocation().X))
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if isDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            update(getVal(input.Position.X))
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            isDragging = false
+        end
+    end)
+
+    update(default)
+    return { getValue = function() return currentVal end }
+end
+
+-- ════════════ WALKSPEED ════════════
+createSlider(panel, 54, "WalkSpeed", 16,580, 16,
+    function(val)
+        wsValue = val
+        local char = LocalPlayer.Character
+        if char then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum then hum.WalkSpeed = val end
+        end
+    end
+)
+
+-- ════════════ CFRAME SPEED ════════════
+createSlider(panel, 118, "CFrame Speed", 0, 1500, 0,
+    function(val)
+        cfValue = val
+        -- Conectar o desconectar el Heartbeat según el valor
+        if val > 0 then
+            if not cfConn then
+                cfConn = RunService.Heartbeat:Connect(function()
+                    local char = LocalPlayer.Character
+                    if not char then return end
+                    local root = char:FindFirstChild("HumanoidRootPart")
+                    local hum  = char:FindFirstChildOfClass("Humanoid")
+                    if not root or not hum then return end
+
+                    local moveDir = hum.MoveDirection
+                    if moveDir.Magnitude < 0.01 then return end
+
+                    local speed = cfValue / 200
+                    root.CFrame = root.CFrame + (moveDir.Unit * speed)
+                end)
+            end
+        else
+            if cfConn then
+                cfConn:Disconnect()
+                cfConn = nil
+            end
+        end
+    end
+)
+
+-- ── Reaplicar WalkSpeed al reaparecer ────────────────────────
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.3)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = wsValue end
+end)
+
+-- Animación de entrada del panel
+panel.BackgroundTransparency = 1
+local pScale = Instance.new("UIScale", panel); pScale.Scale = 0.95
+tw(panel, {BackgroundTransparency = 0.10}, DUR_MED)
+tw(pScale, {Scale = 1}, DUR_MED)
+
+print("SPEED PANEL v3.4 cargado. Heartbeat desconectable (sin lag).")
